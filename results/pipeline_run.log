@@ -1,0 +1,91 @@
+=== PIPELINE RE-RUN Tue Dec  1 16:18:38 PST 2026 ===
+### run_eda 16:18:38 ###
+EDA figures written to results/figures/
+### run_modeling 16:18:40 ###
+Baselines ...
+      region       model  alert_f1  alert_recall  recall_lo  recall_hi  alert_precision  false_alarm_rate  n_pos
+SanFrancisco Persistence     0.000         0.000      0.000       0.00            0.000             0.002      1
+SanFrancisco Climatology     0.000         0.000      0.000       0.00            0.000             0.000      1
+     Beijing Persistence     0.793         0.794      0.746       0.84            0.791             0.452    248
+     Beijing Climatology     0.818         1.000      1.000       1.00            0.693             0.957    248
+
+Models ...
+      region    model  alert_f1  f1_lo  f1_hi  alert_recall  recall_lo  recall_hi  alert_precision  pr_auc  false_alarm_rate  n_pos
+SanFrancisco      knn     0.000  0.000  0.000         0.000      0.000      0.000            0.000   0.002             0.000      1
+SanFrancisco   logreg     0.000  0.000  0.000         0.000      0.000      0.000            0.000   0.005             0.009      1
+SanFrancisco       rf     0.000  0.000  0.000         0.000      0.000      0.000            0.000   0.007             0.000      1
+SanFrancisco       gb     0.000  0.000  0.000         0.000      0.000      0.000            0.000   0.002             0.000      1
+SanFrancisco      mlp     0.000  0.000  0.000         0.000      0.000      0.000            0.000   0.002             0.000      1
+SanFrancisco torchmlp     0.000  0.000  0.000         0.000      0.000      0.000            0.000   0.002             0.003      1
+     Beijing      knn     0.858  0.827  0.889         0.960      0.937      0.984            0.775   0.930             0.600    248
+     Beijing   logreg     0.895  0.870  0.923         0.863      0.827      0.904            0.930   0.965             0.139    248
+     Beijing       rf     0.885  0.856  0.914         0.948      0.921      0.975            0.830   0.965             0.417    248
+     Beijing       gb     0.900  0.874  0.927         0.903      0.869      0.939            0.896   0.969             0.226    248
+     Beijing      mlp     0.883  0.857  0.913         0.871      0.835      0.911            0.896   0.963             0.217    248
+     Beijing torchmlp     0.885  0.857  0.915         0.855      0.816      0.896            0.918   0.965             0.165    248
+
+Multi-class confusion (SF, Beijing) ...
+
+Regression ...
+      region       model  mae  rmse   n
+SanFrancisco          gb  3.4  5.49 660
+SanFrancisco persistence  4.2  5.95 602
+
+Ablation ...
+ feature_set  n_features  alert_f1  alert_recall  pr_auc  marginal_f1
+        lags          54       0.0           0.0   0.010          0.0
+copollutants          54       0.0           0.0   0.010          0.0
+     weather          70       0.0           0.0   0.002          0.0
+Saved best SF model (gb, no_fire, 70 features); thresholds={'Individual (sensitive)': {'cost_ratio': 10, 'threshold': 0.01}, 'School district': {'cost_ratio': 5, 'threshold': 0.01}, 'Public health dept': {'cost_ratio': 3, 'threshold': 0.01}}
+### run_transfer 16:19:00 ###
+Transfer common feature columns: 70
+SF test days: 660, positives: 1
+       arm  months_sf  alert_f1  alert_recall  recall_lo  recall_hi  alert_precision  false_alarm_rate  pr_auc
+ zero_shot          0     0.007           1.0        0.0        1.0            0.003             0.451   0.004
+full_local        999     0.000           0.0        0.0        0.0            0.000             0.000   0.003
+local_only          6     0.000           0.0        0.0        0.0            0.000             0.000   0.002
+  few_shot          6     0.000           0.0        0.0        0.0            0.000             0.091   0.003
+local_only         12     0.000           0.0        0.0        0.0            0.000             0.000   0.008
+  few_shot         12     0.000           0.0        0.0        0.0            0.000             0.009   0.002
+local_only         18     0.000           0.0        0.0        0.0            0.000             0.000   0.010
+  few_shot         18     0.000           0.0        0.0        0.0            0.000             0.012   0.002
+local_only         24     0.000           0.0        0.0        0.0            0.000             0.000   0.007
+  few_shot         24     0.000           0.0        0.0        0.0            0.000             0.002   0.002
+local_only         31     0.000           0.0        0.0        0.0            0.000             0.000   0.005
+  few_shot         31     0.000           0.0        0.0        0.0            0.000             0.005   0.002
+### run_events 16:19:08 ###
+Generating rolling-origin OOF predictions ...
+  OOF days: 2217, positives: 21
+  Detected 2 smoke episodes (>= Unhealthy).
+     start        end       peak_cat  peak_pm25  event_days  hit_rate  lead_days
+2018-11-09 2018-11-20 Very Unhealthy      177.4          12      0.75         -2
+2020-09-10 2020-09-14 Very Unhealthy      147.3           5      0.60          0
+
+Stakeholder thresholds:
+            stakeholder  cost_ratio  threshold  design_recall  design_precision  design_far  fwd_test_recall  fwd_test_far
+Individual (sensitive)          10       0.02            0.6             0.261       0.022              0.0         0.002
+       School district           5       0.02            0.6             0.261       0.022              0.0         0.002
+    Public health dept           3       0.02            0.6             0.261       0.022              0.0         0.002
+
+Brier before/after calibration: 0.002 -> 0.002
+### run_interpret 16:19:48 ###
+SHAP (Beijing, SF) ...
+  Beijing top5: ['wdir_cos', 'fc_RH', 'WSPM', 'fc_wdir_cos', 'RAIN']
+  SF top5     : ['dayofyear_sin', 'fc_RH', 'DEWP', 'PM2.5_rollmean3', 'PM2.5_lag1']
+Clustering ...
+  chose k=4; regimes: ['Clean', 'Moderate / mixed', 'Stagnant / high-PM']
+Per-regime error (operating threshold=0.020) ...
+            regime    n  n_pos  recall  precision  false_alarm_rate
+             Clean  105      0   0.000      0.000             0.000
+  Moderate / mixed 2096      7   0.286      0.057             0.016
+Stagnant / high-PM   16     14   0.714      0.833             1.000
+Anomaly ...
+Error analysis ...
+season  n_pos  recall  false_alarm_rate
+   DJF      0     0.0             0.014
+   JJA      1     0.0             0.006
+   MAM      0     0.0             0.000
+   SON     20     0.6             0.041
+ n_onsets  onset_detection_recall
+        5                     0.2
+=== DONE Tue Dec  1 16:19:54 PST 2026 ===

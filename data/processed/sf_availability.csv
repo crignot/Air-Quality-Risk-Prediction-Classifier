@@ -1,0 +1,6 @@
+pollutant,source,n_days,date_min,date_max
+PM2.5,San Francisco County,2453,2018-01-01,2024-12-31
+PM10,San Francisco County,177,2018-01-02,2023-12-26
+NO2,San Francisco County,2248,2018-01-01,2024-02-29
+O3,San Francisco County,2243,2018-01-01,2024-02-29
+CO,San Francisco County,2227,2018-01-01,2024-02-06

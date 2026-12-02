@@ -1,0 +1,4 @@
+regime,n,n_pos,recall,precision,false_alarm_rate
+Clean,105,0,0.0,0.0,0.0
+Moderate / mixed,2096,7,0.286,0.057,0.016
+Stagnant / high-PM,16,14,0.714,0.833,1.0

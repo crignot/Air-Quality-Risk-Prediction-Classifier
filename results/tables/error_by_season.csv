@@ -1,0 +1,5 @@
+season,n_pos,recall,false_alarm_rate
+DJF,0,0.0,0.014
+JJA,1,0.0,0.006
+MAM,0,0.0,0.0
+SON,20,0.6,0.041

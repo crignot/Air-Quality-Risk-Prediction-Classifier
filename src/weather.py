@@ -45,6 +45,8 @@ def fetch_hourly(lat: float, lon: float, start: str, end: str, name: str) -> pd.
         "end_date": end,
         "hourly": ",".join(HOURLY_VARS),
         "timezone": "UTC",
+        # Open-Meteo defaults to km/h; Beijing's UCI WSPM is m/s, so ask for m/s.
+        "wind_speed_unit": "ms",
     }
     resp = requests.get(config.OPENMETEO_ARCHIVE, params=params, timeout=120)
     resp.raise_for_status()

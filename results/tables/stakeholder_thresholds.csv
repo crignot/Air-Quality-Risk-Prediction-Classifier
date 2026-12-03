@@ -1,4 +1,4 @@
 stakeholder,cost_ratio,threshold,design_recall,design_precision,design_far,fwd_test_recall,fwd_test_far
-Individual (sensitive),10,0.02,0.6,0.261,0.022,0.0,0.002
-School district,5,0.02,0.6,0.261,0.022,0.0,0.002
-Public health dept,3,0.02,0.6,0.261,0.022,0.0,0.002
+Individual (sensitive),10,0.014,0.7,0.237,0.029,0.0,0.003
+School district,5,0.021,0.6,0.286,0.02,0.0,0.002
+Public health dept,3,0.021,0.6,0.286,0.02,0.0,0.002

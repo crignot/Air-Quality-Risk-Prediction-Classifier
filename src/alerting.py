@@ -22,7 +22,9 @@ def sweep_thresholds(y_true, y_score, grid=None):
     y_true = np.asarray(y_true, dtype=int)
     y_score = np.asarray(y_score, dtype=float)
     if grid is None:
-        grid = np.linspace(0.01, 0.99, 99)
+        # fine grid plus every observed score, so rare-event scores (which are
+        # often tiny) don't all snap to the bottom of a coarse grid
+        grid = np.union1d(np.linspace(0.001, 0.999, 999), np.unique(y_score))
     rows = []
     for t in grid:
         yp = (y_score >= t).astype(int)

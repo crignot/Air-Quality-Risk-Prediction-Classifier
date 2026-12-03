@@ -1,7 +1,8 @@
-=== PIPELINE RE-RUN Tue Dec  1 16:18:38 PST 2026 ===
-### run_eda 16:18:38 ###
+=== PIPELINE RUN Wed Dec  2 20:34:23 PST 2026 ===
+### run_eda start 20:16:32
 EDA figures written to results/figures/
-### run_modeling 16:18:40 ###
+### run_eda exit=0 end 20:16:38
+### run_modeling start 20:34:40 (OMP_NUM_THREADS=1: avoids a torch/xgboost OpenMP deadlock on macOS)
 Baselines ...
       region       model  alert_f1  alert_recall  recall_lo  recall_hi  alert_precision  false_alarm_rate  n_pos
 SanFrancisco Persistence     0.000         0.000      0.000       0.00            0.000             0.002      1
@@ -28,64 +29,105 @@ Multi-class confusion (SF, Beijing) ...
 
 Regression ...
       region       model  mae  rmse   n
-SanFrancisco          gb  3.4  5.49 660
-SanFrancisco persistence  4.2  5.95 602
+SanFrancisco          gb 3.39  5.50 647
+SanFrancisco persistence 2.52  3.62 647
 
 Ablation ...
- feature_set  n_features  alert_f1  alert_recall  pr_auc  marginal_f1
-        lags          54       0.0           0.0   0.010          0.0
-copollutants          54       0.0           0.0   0.010          0.0
-     weather          70       0.0           0.0   0.002          0.0
-Saved best SF model (gb, no_fire, 70 features); thresholds={'Individual (sensitive)': {'cost_ratio': 10, 'threshold': 0.01}, 'School district': {'cost_ratio': 5, 'threshold': 0.01}, 'Public health dept': {'cost_ratio': 3, 'threshold': 0.01}}
-### run_transfer 16:19:00 ###
-Transfer common feature columns: 70
-SF test days: 660, positives: 1
-       arm  months_sf  alert_f1  alert_recall  recall_lo  recall_hi  alert_precision  false_alarm_rate  pr_auc
- zero_shot          0     0.007           1.0        0.0        1.0            0.003             0.451   0.004
-full_local        999     0.000           0.0        0.0        0.0            0.000             0.000   0.003
-local_only          6     0.000           0.0        0.0        0.0            0.000             0.000   0.002
-  few_shot          6     0.000           0.0        0.0        0.0            0.000             0.091   0.003
-local_only         12     0.000           0.0        0.0        0.0            0.000             0.000   0.008
-  few_shot         12     0.000           0.0        0.0        0.0            0.000             0.009   0.002
-local_only         18     0.000           0.0        0.0        0.0            0.000             0.000   0.010
-  few_shot         18     0.000           0.0        0.0        0.0            0.000             0.012   0.002
-local_only         24     0.000           0.0        0.0        0.0            0.000             0.000   0.007
-  few_shot         24     0.000           0.0        0.0        0.0            0.000             0.002   0.002
-local_only         31     0.000           0.0        0.0        0.0            0.000             0.000   0.005
-  few_shot         31     0.000           0.0        0.0        0.0            0.000             0.005   0.002
-### run_events 16:19:08 ###
+  feature_set  n_features  alert_f1  alert_recall  pr_auc  marginal_f1
+    pm25_only          22     0.354         0.667   0.193        0.354
++copollutants          54     0.448         0.619   0.196        0.094
+     +weather          70     0.413         0.619   0.179       -0.036
+        +fire          86     0.326         0.667   0.159       -0.087
+Saved best SF model (gb, no_fire, 70 features)
+Calibration: 1557 OOF days, 20 positive (USG+) days
+  Individual (sensitive)   cost ratio 10  threshold 0.014
+  School district          cost ratio  5  threshold 0.014
+  Public health dept       cost ratio  3  threshold 0.201
+### run_modeling exit=0 end 20:47:29 (ablation and save_best_sf rerun separately with normal threads)
+### run_events start 20:16:38
 Generating rolling-origin OOF predictions ...
   OOF days: 2217, positives: 21
   Detected 2 smoke episodes (>= Unhealthy).
-     start        end       peak_cat  peak_pm25  event_days  hit_rate  lead_days
-2018-11-09 2018-11-20 Very Unhealthy      177.4          12      0.75         -2
-2020-09-10 2020-09-14 Very Unhealthy      147.3           5      0.60          0
+Event hit rates (no_fire feature set):
+     start        end       peak_cat  peak_pm25  event_days  threshold  hits  hit_rate  lead_days  mean_score  max_score
+2018-11-09 2018-11-20 Very Unhealthy      177.4          12        NaN  <NA>       NaN       <NA>      0.0243     0.0380
+2020-09-10 2020-09-14 Very Unhealthy      147.3           5      0.018     3       0.6          0      0.0646     0.1938
+
+Generating OOF predictions WITH fire features ...
+Event hit rates (+fire feature set):
+     start        end       peak_cat  peak_pm25  event_days  threshold  hits  hit_rate  lead_days  mean_score  max_score
+2018-11-09 2018-11-20 Very Unhealthy      177.4          12        NaN  <NA>       NaN       <NA>      0.0185     0.0294
+2020-09-10 2020-09-14 Very Unhealthy      147.3           5     0.0164     5       1.0          0      0.0924     0.2130
 
 Stakeholder thresholds:
             stakeholder  cost_ratio  threshold  design_recall  design_precision  design_far  fwd_test_recall  fwd_test_far
-Individual (sensitive)          10       0.02            0.6             0.261       0.022              0.0         0.002
-       School district           5       0.02            0.6             0.261       0.022              0.0         0.002
-    Public health dept           3       0.02            0.6             0.261       0.022              0.0         0.002
+Individual (sensitive)          10      0.014            0.7             0.237       0.029              0.0         0.003
+       School district           5      0.021            0.6             0.286       0.020              0.0         0.002
+    Public health dept           3      0.021            0.6             0.286       0.020              0.0         0.002
 
-Brier before/after calibration: 0.002 -> 0.002
-### run_interpret 16:19:48 ###
+Calibration check (pre-2023 OOF, leave-one-year-out):
+                    forecast              eval_period  n_days  n_pos  base_rate   brier  brier_skill
+               raw OOF score 2018-09-01 to 2022-12-31    1557     20    0.01285 0.01274      -0.0050
+isotonic, leave-one-year-out 2018-09-01 to 2022-12-31    1557     20    0.01285 0.01442      -0.1372
+          constant base rate 2018-09-01 to 2022-12-31    1557     20    0.01285 0.01268       0.0000
+### run_events exit=0 end 20:25:29
+### run_fire_impact start 20:16:38
+Sept-2020 event hit rate (forward threshold) — without fire (+weather): 0.600 (3/5) | with fire (+fire): 1.000 (5/5)
+         rung  n_features  n_oof_days  n_pos  pr_auc                     threshold_type  threshold  alert_f1  f1_lo  f1_hi  alert_recall  recall_lo  recall_hi  alert_precision                     event_threshold_type  event2018_threshold  event2018_hit event2018_hits  event2020_threshold  event2020_hit event2020_hits  marginal_f1  marginal_pr_auc
+    pm25_only          22        2217     21   0.193 best-case (tuned on same OOF data)      0.031     0.354  0.222  0.476         0.667      0.454      0.864            0.241 forward (cost ratio 5, OOF before event)                  NaN            NaN                               0.031            0.8            4/5        0.354            0.193
++copollutants          54        2217     21   0.196 best-case (tuned on same OOF data)      0.033     0.448  0.290  0.600         0.619      0.419      0.824            0.351 forward (cost ratio 5, OOF before event)                  NaN            NaN                               0.033            0.6            3/5        0.094            0.003
+     +weather          70        2217     21   0.179 best-case (tuned on same OOF data)      0.025     0.413  0.254  0.545         0.619      0.428      0.824            0.310 forward (cost ratio 5, OOF before event)                  NaN            NaN                               0.024            0.6            3/5       -0.036           -0.017
+        +fire          86        2217     21   0.159 best-case (tuned on same OOF data)      0.017     0.326  0.195  0.445         0.667      0.450      0.857            0.215 forward (cost ratio 5, OOF before event)                  NaN            NaN                               0.015            1.0            5/5       -0.087           -0.020
+### run_fire_impact exit=0 end 20:28:50
+### run_forecast_check start 20:16:38
+Beijing holdout ...
+San Francisco OOF ...
+  SF OOF backtest: +weather (all) (70 cols) ...
+  SF OOF backtest: +weather minus fc_ (62 cols) ...
+      region        eval       model           features  n_features  alert_f1  f1_lo  f1_hi  alert_recall  alert_precision  pr_auc  n_pos
+     Beijing     holdout          gb      no_fire (all)          78     0.900  0.874  0.927         0.903            0.896   0.969    248
+     Beijing     holdout          gb  no_fire minus fc_          70     0.866  0.832  0.898         0.887            0.846   0.919    248
+     Beijing     holdout      logreg      no_fire (all)          78     0.895  0.870  0.923         0.863            0.930   0.965    248
+     Beijing     holdout      logreg  no_fire minus fc_          70     0.847  0.810  0.879         0.815            0.882   0.873    248
+     Beijing     holdout persistence      today's alert           0     0.793  0.752  0.831         0.794            0.791     NaN    248
+SanFrancisco rolling OOF          gb     +weather (all)          70       NaN    NaN    NaN           NaN              NaN   0.179     21
+SanFrancisco rolling OOF          gb +weather minus fc_          62       NaN    NaN    NaN           NaN              NaN   0.192     21
+### run_forecast_check exit=0 end 20:25:19
+### run_transfer start 20:16:38
+Transfer common feature columns: 70
+SF test days: 660, positives: 1
+       arm  months_sf  alert_f1  alert_recall  recall_lo  recall_hi  alert_precision  false_alarm_rate  pr_auc
+ zero_shot          0     0.006           1.0        0.0        1.0            0.003             0.495   0.003
+full_local        999     0.000           0.0        0.0        0.0            0.000             0.000   0.003
+local_only          6     0.000           0.0        0.0        0.0            0.000             0.000   0.002
+  few_shot          6     0.000           0.0        0.0        0.0            0.000             0.205   0.002
+local_only         12     0.000           0.0        0.0        0.0            0.000             0.000   0.008
+  few_shot         12     0.000           0.0        0.0        0.0            0.000             0.015   0.002
+local_only         18     0.000           0.0        0.0        0.0            0.000             0.000   0.010
+  few_shot         18     0.000           0.0        0.0        0.0            0.000             0.015   0.002
+local_only         24     0.000           0.0        0.0        0.0            0.000             0.000   0.007
+  few_shot         24     0.000           0.0        0.0        0.0            0.000             0.006   0.002
+local_only         31     0.000           0.0        0.0        0.0            0.000             0.000   0.005
+  few_shot         31     0.000           0.0        0.0        0.0            0.000             0.009   0.002
+### run_transfer exit=0 end 20:18:06
+### run_interpret start 20:25:29
 SHAP (Beijing, SF) ...
   Beijing top5: ['wdir_cos', 'fc_RH', 'WSPM', 'fc_wdir_cos', 'RAIN']
   SF top5     : ['dayofyear_sin', 'fc_RH', 'DEWP', 'PM2.5_rollmean3', 'PM2.5_lag1']
 Clustering ...
   chose k=4; regimes: ['Clean', 'Moderate / mixed', 'Stagnant / high-PM']
-Per-regime error (operating threshold=0.020) ...
+Per-regime error (operating threshold=0.021) ...
             regime    n  n_pos  recall  precision  false_alarm_rate
              Clean  105      0   0.000      0.000             0.000
-  Moderate / mixed 2096      7   0.286      0.057             0.016
+  Moderate / mixed 2096      7   0.286      0.065             0.014
 Stagnant / high-PM   16     14   0.714      0.833             1.000
 Anomaly ...
 Error analysis ...
 season  n_pos  recall  false_alarm_rate
-   DJF      0     0.0             0.014
+   DJF      0     0.0             0.013
    JJA      1     0.0             0.006
    MAM      0     0.0             0.000
-   SON     20     0.6             0.041
+   SON     20     0.6             0.035
  n_onsets  onset_detection_recall
         5                     0.2
-=== DONE Tue Dec  1 16:19:54 PST 2026 ===
+### run_interpret exit=0 end 20:26:19

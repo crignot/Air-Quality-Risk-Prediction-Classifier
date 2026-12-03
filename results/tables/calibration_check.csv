@@ -1,0 +1,4 @@
+forecast,eval_period,n_days,n_pos,base_rate,brier,brier_skill
+raw OOF score,2018-09-01 to 2022-12-31,1557,20,0.01285,0.01274,-0.005
+"isotonic, leave-one-year-out",2018-09-01 to 2022-12-31,1557,20,0.01285,0.01442,-0.1372
+constant base rate,2018-09-01 to 2022-12-31,1557,20,0.01285,0.01268,0.0

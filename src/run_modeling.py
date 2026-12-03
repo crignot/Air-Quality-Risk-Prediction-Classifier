@@ -154,11 +154,16 @@ def run_regression(region="SanFrancisco", feature_set="no_fire") -> pd.DataFrame
     reg = models.make_regressor("gb")
     reg.fit(X[tr], y[tr])
     yp = reg.predict(X[te])
-    m = evaluate.regression_metrics(y[te].values, yp)
-    # persistence regression: tomorrow PM2.5 = today PM2.5
-    pers = rd.daily["PM2.5"].to_numpy()
-    pers_pred = pers[np.where(te)[0]]
-    mp = evaluate.regression_metrics(y[te].values, pers_pred)
+    # Persistence regression: tomorrow PM2.5 = today PM2.5. Look today's PM2.5 up
+    # BY DATE for each feature row. (The earlier version indexed the full daily
+    # array with positions from the NaN-filtered rows, which shifted persistence
+    # ~1 month out of line and made it look worse than it is: MAE 4.20 -> 2.52.)
+    pers = rd.daily.set_index("date")["PM2.5"].reindex(pd.DatetimeIndex(d)).to_numpy()
+    pers_pred = pers[te]
+    # Score both models on the SAME days (where persistence is defined).
+    both = ~np.isnan(pers_pred)
+    m = evaluate.regression_metrics(y[te].values[both], yp[both])
+    mp = evaluate.regression_metrics(y[te].values[both], pers_pred[both])
     rows.append({"region": region, "model": "gb", **m})
     rows.append({"region": region, "model": "persistence", **mp})
     df = pd.DataFrame(rows)
@@ -220,30 +225,57 @@ def run_ablation(region="SanFrancisco", model_name="gb") -> pd.DataFrame:
 
 
 def save_best_sf(feature_set="no_fire", model_name="gb"):
-    """Fit best model on SF train+val calendar, fit calibrator on val, save."""
+    """Fit best model on all SF data before the test year, calibrate it on
+    rolling-origin out-of-fold scores, pick stakeholder thresholds, save."""
+    from .run_events import MIN_TRAIN, OOF_START, STEP_DAYS  # only the constants
+
     rd = datasets.load_region("SanFrancisco")
     X, y, d, cols = rd.Xy(feature_set=feature_set, target=PRIMARY_TARGET)
     y = y.astype(int)
-    tr, va, te = splits.time_masks(d, splits.SF_TEST_START, splits.SF_VAL_START)
-    clf = models.make_classifier(model_name)
-    clf.fit(X[tr], y[tr])
-    val_score = _alert_from_proba(clf, X[va])
-    cal = alerting.Calibrator("isotonic").fit(val_score, y[va].values)
-    cal_val = cal.transform(val_score)
-    # Cost-optimal operating thresholds per stakeholder, on calibrated val scores.
+    dates = pd.to_datetime(pd.Series(np.asarray(d)))
+    before_test = (dates < splits.SF_TEST_START).to_numpy()
+
+    # The SF val window (2022-07..12) has no USG+ days, so an isotonic fit on it
+    # maps everything to 0. Instead, backtest the same binary model with a
+    # rolling origin and calibrate on those out-of-fold scores (pre-2023 only).
+    oof_idx, oof_score = [], []
+    for tr_idx, te_idx in splits.rolling_origin(d, OOF_START, STEP_DAYS, MIN_TRAIN):
+        te_idx = te_idx[before_test[te_idx]]
+        if len(te_idx) == 0:
+            continue
+        fold_clf = models.make_classifier(model_name)
+        fold_clf.fit(X.iloc[tr_idx], y.iloc[tr_idx])
+        oof_idx.append(te_idx)
+        oof_score.append(_alert_from_proba(fold_clf, X.iloc[te_idx]))
+    oof_idx = np.concatenate(oof_idx)
+    oof_score = np.concatenate(oof_score)
+    oof_y = y.iloc[oof_idx].values
+    n_pos = int(oof_y.sum())
+
+    cal = alerting.Calibrator("isotonic").fit(oof_score, oof_y)
+    cal_oof = cal.transform(oof_score)
+    # Cost-optimal operating thresholds per stakeholder, on calibrated OOF scores.
     thresholds = {}
     for who, c in alerting.STAKEHOLDER_COST.items():
-        t, _ = alerting.best_threshold_for_cost(y[va].values, cal_val, c)
+        t, _ = alerting.best_threshold_for_cost(oof_y, cal_oof, c)
         thresholds[who] = {"cost_ratio": c, "threshold": round(float(t), 4)}
+
+    # final model: train + val (everything before the test year)
+    clf = models.make_classifier(model_name)
+    clf.fit(X[before_test], y[before_test])
     joblib.dump(clf, config.MODELS_DIR / "best_sf.joblib")
     joblib.dump(cal, config.MODELS_DIR / "calibrator_sf.joblib")
     (config.MODELS_DIR / "feature_cols.json").write_text(json.dumps({
         "feature_set": feature_set, "model": model_name, "columns": cols,
         "target": PRIMARY_TARGET, "thresholds": thresholds,
         "default_stakeholder": "School district",
+        "calibration": "isotonic on rolling-origin OOF scores 2018-09..2022-12",
+        "n_calibration_positives": n_pos,
     }, indent=2))
-    print(f"Saved best SF model ({model_name}, {feature_set}, {len(cols)} features); "
-          f"thresholds={thresholds}")
+    print(f"Saved best SF model ({model_name}, {feature_set}, {len(cols)} features)")
+    print(f"Calibration: {len(oof_y)} OOF days, {n_pos} positive (USG+) days")
+    for who, v in thresholds.items():
+        print(f"  {who:<24s} cost ratio {v['cost_ratio']:>2}  threshold {v['threshold']}")
 
 
 # ---------------------------------------------------------------------------

@@ -1,3 +1,3 @@
-start,end,peak_cat,peak_pm25,event_days,hit_rate,lead_days
-2018-11-09,2018-11-20,Very Unhealthy,177.4,12,0.0,
-2020-09-10,2020-09-14,Very Unhealthy,147.3,5,1.0,0.0
+start,end,peak_cat,peak_pm25,event_days,threshold,hits,hit_rate,lead_days,mean_score,max_score
+2018-11-09,2018-11-20,Very Unhealthy,177.4,12,,,,,0.0185,0.0294
+2020-09-10,2020-09-14,Very Unhealthy,147.3,5,0.0164,5,1.0,0,0.0924,0.213

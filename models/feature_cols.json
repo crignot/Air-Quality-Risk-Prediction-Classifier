@@ -77,16 +77,18 @@
   "thresholds": {
     "Individual (sensitive)": {
       "cost_ratio": 10,
-      "threshold": 0.01
+      "threshold": 0.014
     },
     "School district": {
       "cost_ratio": 5,
-      "threshold": 0.01
+      "threshold": 0.014
     },
     "Public health dept": {
       "cost_ratio": 3,
-      "threshold": 0.01
+      "threshold": 0.201
     }
   },
-  "default_stakeholder": "School district"
+  "default_stakeholder": "School district",
+  "calibration": "isotonic on rolling-origin OOF scores 2018-09..2022-12",
+  "n_calibration_positives": 20
 }

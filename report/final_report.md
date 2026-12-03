@@ -23,9 +23,9 @@ problem, and we tune and report it as one (§8).
 
 | Source | Region | Span | Role |
 |---|---|---|---|
-| UCI Beijing Multi-Site Air Quality | Beijing | 2013-03-01 .. 2017-02-28 (1,461 d) | dense rare-class training signal |
+| UCI Beijing Multi-Site Air Quality | Beijing | 2013-03-01 .. 2017-02-28 (1,461 d) | dense alert-class training signal |
 | EPA AirData, AQS 06-075-0005 | San Francisco | 2018-01-01 .. 2024-12-31 (2,557 d) | the deployment target |
-| Open-Meteo | both | matching | reanalysis + next-day forecast weather |
+| Open-Meteo | both | matching | reanalysis + observed next-day weather |
 | NASA FIRMS | San Francisco | 2018-2024 | wildfire activity features |
 
 One AQI table (EPA 2024-revised PM2.5 24-hour breakpoints, `src/aqi.py`) is used
@@ -58,7 +58,8 @@ of the evaluation design (§5).
   equals the target).
 - **Persistence is a strong but beatable baseline.** Air quality is persistent,
   so "tomorrow = today" is hard to beat. On Beijing it reaches alert F1 0.793;
-  gradient boosting still beats it decisively (0.900).
+  gradient boosting still beats it decisively (0.900). For SF PM2.5 *levels*,
+  persistence is not beaten (MAE 2.52 vs GB 3.39, §6).
 - **Accuracy is the wrong metric for SF.** With ~99.8% non-alert days, a model
   predicting "never alert" scores ~99.8% accuracy and zero recall. We report
   F1 / recall / precision / PR-AUC on the alert class, with CIs.
@@ -68,8 +69,9 @@ of the evaluation design (§5).
 **Features** (`src/features.py`) — leakage-safe by construction: lags {1,2,3,7}
 and `.shift(1)`-rolling mean/max {3,7} for PM2.5 + co-pollutants; lagged
 `aqi`/`aqi_ord`; cyclical calendar; current-day weather; **forecast weather**
-(`fc_*`, next-day, gated and labelled — legitimate only because Open-Meteo
-publishes forecasts at inference time); **SF-only FIRMS fire** columns (current +
+(`fc_*`, next-day — in training this is the *observed* next-day weather, i.e. a
+perfect forecast, so results using it are an upper bound, §6; live inference uses
+the real Open-Meteo forecast); **SF-only FIRMS fire** columns (current +
 lag1). No scaler/imputer is fit here; NaNs are preserved for pipeline imputation
 on the training split only.
 
@@ -86,14 +88,15 @@ SMOTE → classifier) so preprocessing is fit on training folds only;
 
 ## 5. Evaluation design (and the honest SF pivot)
 
-Beijing's holdout is dense (248 USG+ days) → we evaluate Beijing on its fixed
-holdout. SF's holdout has ~1 USG+ day → **every in-region SF holdout alert metric
-is degenerate (F1 = 0)**. We therefore make the **rolling-origin OOF backtest the
-primary SF evaluation**: a gradient-boosted next-day model is retrained from
+Beijing's holdout is dense (248 of 363 days, ~68%, are USG+ — Beijing is not a
+rare-event problem) → we evaluate Beijing on its fixed holdout. SF's holdout has
+~1 USG+ day → **every in-region SF holdout alert metric is degenerate (F1 = 0)**.
+We therefore make the **rolling-origin OOF backtest the primary SF evaluation**: a gradient-boosted next-day model is retrained from
 scratch on each fold's past and predicts the next 60-day block, over the whole SF
 timeline (2018-09 → 2024-12). This yields **2,217 OOF days with 21 USG+
 positives** — genuinely out-of-sample and non-degenerate — plus **smoke-event hit
-rates** scored against auto-detected episodes (`src/run_events.py`).
+rates** scored against auto-detected episodes (`src/run_events.py`) at a forward-only
+threshold (cost ratio 5, from OOF days before each event).
 
 ## 6. Results vs. baselines (Beijing)
 
@@ -110,9 +113,21 @@ From `results/tables/model_comparison.csv` (holdout, 248 positives):
 | Persistence | 0.793 | 0.794 | 0.791 | — | 0.452 |
 | Climatology | 0.818 | 1.000 | 0.693 | — | 0.957 |
 
-GB is the best balanced alerter and beats both baselines. Next-day PM2.5
-regression (GB) also beats persistence on SF: **MAE 3.40 vs 4.20**, RMSE 5.49 vs
-5.95 (`regression.csv`). Multi-class next-day category: Beijing GB accuracy 0.628,
+GB is the best balanced alerter and beats both baselines. Because ~68% of
+Beijing holdout days are USG+, climatology alerts on almost every day (recall
+1.000, false-alarm rate 0.957) and still gets F1 0.818.
+
+**Next-day weather check** (`forecast_weather_check.csv`): `fc_*` is observed
+next-day weather (§4), so the table above is an upper bound. Without `fc_*`,
+Beijing GB alert F1 drops 0.900 → **0.866 [0.832, 0.898]** (PR-AUC 0.969 → 0.919)
+and logistic regression 0.895 → 0.847; GB still beats persistence (0.793). On SF,
+`fc_*` adds nothing (OOF PR-AUC 0.179 with, 0.192 without).
+
+Next-day PM2.5 regression on SF: persistence beats GB — **MAE 2.52 vs 3.39**,
+RMSE 3.62 vs 5.50 (647 test days, `regression.csv`). SF PM2.5 is very
+persistent, so "tomorrow = today" is hard to beat for everyday levels; the
+model's value is in flagging the rare unhealthy days. Multi-class next-day
+category: Beijing GB accuracy 0.628,
 within-one-category 0.923, macro-F1 0.42; SF GB accuracy 0.798, within-one 1.00.
 
 ## 7. Transfer findings (Beijing → San Francisco)
@@ -122,9 +137,10 @@ SF, SF up-weighted to parity), local-only, and full-local arms on the **fixed SF
 2023-24 holdout**. Because that holdout has 1 positive, **the transfer table is
 degenerate**: every arm's alert F1 ≈ 0, and the only non-zero "recall" is the
 zero-shot arm trivially predicting alerts broadly (recall 1.0 at precision 0.003,
-false-alarm rate 0.45). We report this plainly: the transfer *holdout* cannot
+false-alarm rate 0.49; rerun with SF wind in m/s, previously km/h). We report
+this plainly: the transfer *holdout* cannot
 discriminate models. The genuine cross-regional value is structural — **Beijing
-is the only source of a dense rare-class signal**, and the SF OOF event analysis
+is the only source of a dense alert-class signal**, and the SF OOF event analysis
 (§9) is where SF skill is actually measured. The distribution-shift diagnostics
 (`figures/dist_shift.png`) quantify the Beijing↔SF covariate gap that makes naive
 zero-shot transfer over-alert.
@@ -133,48 +149,65 @@ zero-shot transfer over-alert.
 
 `src/alerting.py` chooses the decision threshold that minimises expected cost
 `c·FN + FP`, with per-stakeholder cost ratios (individual 10:1, school 5:1,
-public-health 3:1). On the OOF design period the cost-optimal threshold saturates
-at ~0.02 for `c ≥ 3`, giving design recall 0.60 at precision 0.26
-(`cost_sensitivity.csv`, `stakeholder_thresholds.csv`); on the near-empty 2023-24
-forward slice recall is undefined (0 positives) with a tiny 0.002 false-alarm
-rate. Isotonic calibration (fit on validation) keeps probabilities reliable —
-Brier ≈ 0.002 before and after on the sparse test slice (`figures/calibration.png`).
+public-health 3:1), searched over a fine threshold grid. On the OOF design period
+school and public-health share the threshold 0.021 (design recall 0.60, precision
+0.29) and the individual threshold is 0.014 (recall 0.70, precision 0.24)
+(`cost_sensitivity.csv`, `stakeholder_thresholds.csv`). School and public-health
+coincide because with only 20 design positives the expected cost moves in steps,
+and at both ratios the same cut (8 missed days, 30 false alarms) is cheapest. On
+the near-empty 2023-24 forward slice recall is undefined (0 positives) with a tiny
+0.002-0.003 false-alarm rate. The saved live model (`models/feature_cols.json`)
+picks its thresholds on isotonic-calibrated OOF scores: 0.014 for individual and
+school, 0.201 for public health. Here individual and school coincide because the
+isotonic map has only six output levels, so every threshold between two levels
+gives the same alerts.
+
+**Calibration** (`calibration_check.csv`, pre-2023 OOF: 1,557 days, 20
+positives, base rate 0.0129). The raw score's Brier is 0.01274 vs 0.01268 for
+always predicting the base rate (Brier skill −0.005), and isotonic calibration
+fit leave-one-year-out is worse (Brier 0.01442, skill −0.137). So the model ranks
+risky days well (OOF PR-AUC 0.179 against a ~1% base rate) but its probabilities
+are not well calibrated (`figures/calibration.png`).
 
 ## 9. Event evaluation & the wildfire-feature result
 
 Auto-detected SF smoke episodes (`sf_episodes.csv`): **2018-11-09→20** (peak
 PM2.5 177.4, Very Unhealthy) and **2020-09-10→14** (peak 147.3, Very Unhealthy).
-Scored on the OOF predictions with/without the FIRMS fire features:
+Scored on the OOF predictions with/without the FIRMS fire features, at a
+forward-only threshold (cost ratio 5, from OOF days before each event):
 
 | Feature set | 2018 Camp Fire hit | Sept-2020 fires hit |
 |---|---|---|
-| no_fire (`+weather`) | 0.75 (lead −2 d) | **0.60** |
-| +fire (`all`) | 0.00 | **1.00** |
+| no_fire (`+weather`) | — (mean/max score 0.024 / 0.038) | **3/5** |
+| +fire (`all`) | — (mean/max score 0.0185 / 0.029) | **5/5** |
 
 The **nested feature-ladder** OOF analysis (`src/run_fire_impact.py`,
 `fire_impact.csv`; 2,217 OOF days, 21 positives; F1/recall/precision at each
-rung's F1-optimal operating point, PR-AUC threshold-free):
+rung's F1-optimal operating point tuned on the same OOF data, so best-case;
+PR-AUC threshold-free and the headline metric):
 
 | Rung | #feat | Alert F1 [95% CI] | Recall [CI] | PR-AUC | Δ F1 | 2018 hit | 2020 hit |
 |---|---|---|---|---|---|---|---|
-| pm25_only | 22 | 0.337 [0.209, 0.456] | 0.667 [0.454, 0.864] | 0.193 | +0.337 | 0.833 | 0.80 |
-| +copollutants | 54 | **0.426 [0.273, 0.571]** | 0.619 [0.419, 0.824] | **0.196** | +0.089 | 0.833 | 0.60 |
-| +weather | 70 | 0.367 [0.204, 0.508] | 0.524 [0.308, 0.722] | 0.179 | −0.060 | 0.667 | 0.60 |
-| +fire | 86 | 0.282 [0.149, 0.405] | 0.524 [0.292, 0.741] | 0.159 | −0.085 | 0.500 | **1.00** |
+| pm25_only | 22 | 0.354 [0.222, 0.476] | 0.667 [0.454, 0.864] | 0.193 | +0.354 | — | 4/5 |
+| +copollutants | 54 | **0.448 [0.290, 0.600]** | 0.619 [0.419, 0.824] | **0.196** | +0.094 | — | 3/5 |
+| +weather | 70 | 0.413 [0.254, 0.545] | 0.619 [0.428, 0.824] | 0.179 | −0.036 | — | 3/5 |
+| +fire | 86 | 0.326 [0.195, 0.445] | 0.667 [0.450, 0.857] | 0.159 | −0.087 | — | **5/5** |
 
 **Honest, two-sided reading:**
 - **Fire features are decisive for the clearest wildfire event.** The Sept-2020
-  hit rate rises **0.60 → 1.00**, and this is a true score-level effect, not a
+  hit rate rises **3/5 → 5/5**, and this is a true score-level effect, not a
   threshold artifact: on the 2020 positive days the mean alert score rises
-  0.065 → 0.092 and the max 0.461 → 0.608 when fire is added.
+  0.065 → 0.092 and the max 0.194 → 0.213 when fire is added.
 - **Fire does not help aggregate rare-event F1/PR-AUC**, and actually hurts it
-  slightly. With only 21 positives spread over six years, the 16 extra fire
+  slightly (PR-AUC 0.179 → 0.159). With only 21 positives spread over six
+  years, the 16 extra fire
   columns add variance faster than signal; co-pollutant lags give the best
   aggregate trade-off.
 - **The 2018 Camp Fire is nearly undetectable OOF** regardless of fire: it occurs
   only ~2 months after the OOF start, so the model has almost no SF history to
-  learn from, and fire features cannot rescue it (hit 0.0 at the cost-optimal
-  threshold).
+  learn from, and fire features cannot rescue it. There are no earlier positive
+  days to set a forward threshold, so it has no hit rate; its max score is 0.038
+  without fire and 0.029 with fire.
 
 ![Fire-feature marginal value](../results/figures/fire_impact.png)
 
@@ -184,7 +217,10 @@ rung's F1-optimal operating point, PR-AUC threshold-free):
   `WSPM`, `fc_wdir_cos`, `RAIN` — ventilation/meteorology dominate a
   well-mixed-pollution city. SF top drivers: `dayofyear_sin`, `fc_RH`, `DEWP`,
   `PM2.5_rollmean3`, `PM2.5_lag1` — seasonality + recent PM2.5 persistence, as
-  expected for episodic smoke.
+  expected for episodic smoke. (`fc_*` is observed next-day weather, §4, so its
+  importance is likely overstated.) Rerun with SF wind in m/s (previously km/h):
+  rankings, regimes and recall below are unchanged; regime-centre wind is now in
+  m/s (*Stagnant/high-PM*: PM2.5 103.5, wind 3.0 m/s).
 - **Regimes (k-means, k=4 by silhouette).** SF splits into *Clean*,
   *Moderate/mixed*, and *Stagnant/high-PM*. Per-regime alert recall concentrates
   where it matters: *Stagnant/high-PM* recall 0.714 / precision 0.833 (14 of the
@@ -200,7 +236,10 @@ rung's F1-optimal operating point, PR-AUC threshold-free):
 
 `pipeline/live_inference.py` pulls recent OpenAQ pollutants + Open-Meteo
 recent/forecast weather, **rebuilds the exact training features via `src.features`
-(no duplicated logic)**, loads the saved best SF model + isotonic calibrator, and
+(no duplicated logic)**, loads the saved best SF model + isotonic calibrator
+(fit on rolling-origin OOF scores 2018-09..2022-12 with 20 positives; the earlier
+calibrator was fit on a validation window with no positives and always output
+0), and
 emits a next-24h category, calibrated probability, and per-stakeholder alert,
 appending each run to `results/live_predictions.csv`. An offline `--selftest`
 (fixtures in `tests/fixtures_live.py`, no network/key) exercises the full
@@ -219,19 +258,25 @@ rotated `OPENAQ_API_KEY` set via `.env`.
   under-represented.
 - **Beijing-vs-SF period mismatch:** 2013-2017 vs 2018-2024, so transfer conflates
   region and era shift.
-- **Forecast-weather dependency:** `fc_*` assumes a next-day forecast at
-  inference time (true for Open-Meteo, but a genuine runtime dependency).
+- **Forecast-weather dependency:** in training `fc_*` is the *observed* next-day
+  weather, so with-`fc_` numbers are an upper bound (§6); live inference uses a
+  real forecast, which will be less accurate.
+- **Calibration:** scores rank risky days well but are not well-calibrated
+  probabilities (§8).
 - **Fire features help one event, not the aggregate** — a real limitation of the
   available positive-day count, stated rather than hidden.
 
 ## 13. Conclusion & manual to-dos
 
-Framed correctly as next-day forecasting, gradient boosting is a strong,
-well-calibrated alerter where the rare class is dense (Beijing: alert F1 0.900).
+Framed correctly as next-day forecasting, gradient boosting is a strong
+alerter where the alert class is dense (Beijing: alert F1 0.900, or 0.866
+without observed next-day weather), though its probabilities are not well
+calibrated.
 Where it is sparse (San Francisco), the honest primary evaluation is the
 rolling-origin OOF backtest plus event hit rates, and there the NASA FIRMS
 wildfire features deliver a clear, verified win on the Sept-2020 smoke event
-(hit rate 0.60 → 1.00) even though they do not lift aggregate rare-event F1. The
+(hits 3/5 → 5/5) even though they do not lift aggregate PR-AUC. For everyday SF
+PM2.5 levels, persistence remains the better forecast. The
 fixed 2023-24 holdout and the Beijing→SF transfer table are degenerate and are
 reported as such.
 
@@ -239,3 +284,26 @@ reported as such.
 `Risk.ipynb` and set it only via `OPENAQ_API_KEY`; (2) **schedule the live job**
 (cron example in `pipeline/live_inference.py`) and run `--evaluate` after a few
 weeks; (3) re-run the pipeline commands (README §6) to regenerate artifacts.
+
+## Review fixes
+
+A review round found and fixed seven problems; details are in `DECISIONS.md`.
+
+1. **Regression baseline:** the persistence forecast was misaligned by about a
+   month; aligned correctly, persistence beats the GB regressor on SF PM2.5 (§6).
+2. **Next-day weather:** `fc_*` is observed next-day weather, not a forecast;
+   `forecast_weather_check.csv` shows how much it adds, and with-`fc_` numbers are
+   now called an upper bound (§4, §6, §12).
+3. **Event thresholds:** hit rates now use a forward-only threshold (cost ratio
+   5, earlier OOF days only); the 2018 event gets scores instead of a hit rate,
+   and ladder F1 is labelled best-case (§9).
+4. **Stakeholder thresholds:** the threshold search now uses a fine grid, so
+   thresholds no longer all snap to the same coarse value (§8).
+5. **Wind units:** SF wind was km/h and Beijing m/s; everything is m/s now and
+   the transfer, SHAP, regime and error tables were rerun (§7, §10).
+6. **Beijing wording:** Beijing is not a rare-event problem (most test days are
+   USG+), so the text and the climatology baseline are described accordingly
+   (§5, §6, §13).
+7. **Calibration:** the old "Brier ≈ 0.002, reliable" claim came from a slice
+   with one positive; calibration was re-checked on pre-2023 OOF days and the
+   live calibrator was refit on OOF scores (§8, §11).

@@ -121,6 +121,7 @@ def get_weather(lat: float, lon: float, past_days: int = HISTORY_DAYS,
             "latitude": lat, "longitude": lon,
             "hourly": ",".join(weather.HOURLY_VARS),
             "past_days": past_days, "forecast_days": 2, "timezone": "UTC",
+            "wind_speed_unit": "ms",  # match training data (m/s)
         }
         r = requests.get(config.OPENMETEO_FORECAST, params=params, timeout=60)
         r.raise_for_status()
